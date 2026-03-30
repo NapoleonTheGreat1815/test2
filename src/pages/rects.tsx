@@ -212,21 +212,80 @@ const Rects = () => {
     }, []);
 
     // Reset pos with retries if rects collide
+    const animationRef = useRef<number | null>(null); // prevent animationFrames from stacking up
+
     const resetRects = () => {
-        let x1, x2, y1, y2;
+        // Remove old animationFrame
+        if (animationRef.current !== null) {
+            cancelAnimationFrame(animationRef.current);
+        }
+
+        // Get the vals so that rects don't collide
+        let x1, y1, x2, y2;
         while (true) {
             x1 = Math.random() * (BOUNDS.right - RECT_WIDTH);
             y1 = Math.random() * (BOUNDS.bottom - RECT_HEIGHT);
             x2 = Math.random() * (BOUNDS.right - RECT_WIDTH);
             y2 = Math.random() * (BOUNDS.bottom - RECT_HEIGHT);
-            if (!isColliding({x: x1, y: y1}, {x: x2, y: y2})) {
-                break
-            }
-    }
+            if (!isColliding({ x: x1, y: y1 }, { x: x2, y: y2 })) break;
+        }
+
         stuck.current = false;
-        setPos1({x: x1, y: y1});
-        setPos2({x: x2, y: y2});
-    }
+        const target1 = { x: x1, y: y1 };
+        const target2 = { x: x2, y: y2 };
+        const speed = 4; // speed of animation
+
+        // 
+        const nudge = (current: number, target: number) => {
+            const delta = target - current; // get the amount of movement
+            // if the rect is close move directly to the position
+            // Prevents NAN
+            if (Math.abs(delta) < 4) {
+                return target;
+            }
+            // if the move is to right/down
+            if (delta > 0) {
+                return current + Math.min(speed, delta);
+            }
+            // if the move is to left/top
+            if (delta < 0) {
+                return current - Math.min(speed, -delta);
+            }
+        };
+
+        const step = () => {
+            // Current positions of rects
+            const p1 = pos1Ref.current;
+            const p2 = pos2Ref.current;
+
+            // Check if both rects are in the 'target' pos
+            const done1 = Math.abs(target1.x - p1.x) < 1 && Math.abs(target1.y - p1.y) < 1;
+            const done2 = Math.abs(target2.x - p2.x) < 1 && Math.abs(target2.y - p2.y) < 1;
+
+            if (done1 && done2) {
+                // Finally set the pos directly
+                setPos1(target1);
+                setPos2(target2);
+                animationRef.current = null;
+                return;
+            }
+
+            // Start moving until done
+            if (!done1) {
+                // @ts-ignore
+                setPos1({ x: nudge(p1.x, target1.x), y: nudge(p1.y, target1.y) });
+            }
+            if (!done2) {
+                // @ts-ignore
+                setPos2({ x: nudge(p2.x, target2.x), y: nudge(p2.y, target2.y) });
+            }
+
+            // recursion
+            animationRef.current = requestAnimationFrame(step);
+        };
+
+        animationRef.current = requestAnimationFrame(step);
+    };
 
     return (
         <section className="rects">
